@@ -73,4 +73,50 @@ describe('xlsxReader', () => {
       });
     });
   })
+
+  describe('Sheet resolution via package relationships', () => {
+    const loadFixture = async (filename: string): Promise<ArrayBuffer> => {
+      const data = await fs.promises.readFile(path.resolve(__dirname, '../assets', filename));
+      return await new Response(data).arrayBuffer();
+    };
+
+    test('mismatched sheet ids: each sheet returns its own data, not another sheet\'s', async () => {
+      const xls = await loadFixture('mismatched-sheetids.xlsx');
+      const names = await getWorksheetNames(xls);
+      expect(names).toEqual(['Sheet Alpha', 'Sheet Beta']);
+
+      // "Sheet Alpha" has sheetId=2 but its data lives in sheet1.xml; the
+      // sheetId-derived legacy name (sheet2.xml) does not exist at all.
+      const alpha = await readWorksheetByName(xls, 'Sheet Alpha');
+      expect(alpha[0][0]).toBe('Alpha H1');
+      expect(alpha[1][0]).toBe('Alpha R1C1');
+      expect(JSON.stringify(alpha)).not.toContain('Beta');
+
+      const beta = await readWorksheetByName(xls, 'Sheet Beta');
+      expect(beta[0][0]).toBe('Beta H1');
+      expect(beta[1][0]).toBe('Beta R1C1');
+      expect(JSON.stringify(beta)).not.toContain('Alpha');
+    });
+
+    test('pack-absolute relationship target resolves', async () => {
+      const xls = await loadFixture('pack-absolute-target.xlsx');
+      const data = await readWorksheetByName(xls, 'AbsTarget');
+      expect(data[0][0]).toBe('Abs H1');
+      expect(data[1][0]).toBe('Abs R1C1');
+    });
+
+    test('package without relationships part falls back to sheet<sheetId>.xml', async () => {
+      const xls = await loadFixture('no-rels-fallback.xlsx');
+      const names = await getWorksheetNames(xls);
+      expect(names).toEqual(['Fallback']);
+      const data = await readWorksheetByName(xls, 'Fallback');
+      expect(data[0][0]).toBe('Legacy H1');
+      expect(data[1][0]).toBe('Legacy R1C1');
+    });
+
+    test('mismatched sheet id no longer throws for the named sheet', async () => {
+      const xls = await loadFixture('mismatched-sheetids.xlsx');
+      await expect(readWorksheetByName(xls, 'Sheet Alpha')).resolves.toBeDefined();
+    });
+  })
 })
