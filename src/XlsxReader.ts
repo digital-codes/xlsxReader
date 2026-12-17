@@ -35,18 +35,8 @@ const getColumnIndex = (cellRef: string): number => {
 };
 
 const parseSheetData = (rows: HTMLCollectionOf<Element>, sharedStrings: string[]): any[][] => {
-    const sheetData: any[][] = [];
-
-    // take the first row as header
-    const headerRow = rows[0];
-    const headerCells = headerRow.getElementsByTagName('c');
-    const expectedColumnCount = headerCells.length;
-    const header: string[] = [];
-    for (let j = 0; j < headerCells.length; j++) {
-        const cell = headerCells[j];
-        const cellRef = cell.getAttribute('r');
-        if (!cellRef) continue;
-        const colIndex = getColumnIndex(cellRef);
+    // Raw text of a cell honouring shared/inline strings.
+    const cellValue = (cell: Element): any => {
         const type = cell.getAttribute('t');
         const valueElement = cell.getElementsByTagName('v')[0];
         let value: any = valueElement ? valueElement.textContent : null;
@@ -57,43 +47,66 @@ const parseSheetData = (rows: HTMLCollectionOf<Element>, sharedStrings: string[]
             const inlineStrElement = cell.getElementsByTagName('t')[0];
             value = inlineStrElement ? inlineStrElement.textContent : null;
         }
-        if (colIndex >= 0 && colIndex < expectedColumnCount) {
-            header[colIndex] = value;
-        }
-    }
-    sheetData.push(header);
+        return value;
+    };
 
-    for (let i = 1; i < rows.length; i++) {
-        const row = rows[i];
-        const rowData: any[] = new Array(expectedColumnCount).fill(null);
-        const cells = row.getElementsByTagName('c');
+    // A parsed value counts as empty when null, "" or whitespace-only; numeric
+    // strings such as "0" are real values. Kept cells stay verbatim.
+    const isEmptyValue = (value: any): boolean =>
+        value === null || value === undefined || String(value).trim() === "";
 
+    // Parse every row into its cells keyed by column index (cells may sit at
+    // any position; absent cells and valueless cells alike parse empty).
+    const parsed: { cells: Map<number, any> }[] = [];
+    let maxNonEmptyCol = -1;
+    for (let i = 0; i < rows.length; i++) {
+        const cells = rows[i].getElementsByTagName('c');
+        const rowCells = new Map<number, any>();
         for (let j = 0; j < cells.length; j++) {
             const cell = cells[j];
             const cellRef = cell.getAttribute('r');
             if (!cellRef) continue;
-
             const colIndex = getColumnIndex(cellRef);
-            const type = cell.getAttribute('t');
-            const valueElement = cell.getElementsByTagName('v')[0];
-            let value: any = valueElement ? valueElement.textContent : null;
-
-            if (type === 's' && value !== null) {
-                const sharedIndex = parseInt(value, 10);
-                value = sharedStrings[sharedIndex] || null;
-            } else if (type === 'inlineStr') {
-                const inlineStrElement = cell.getElementsByTagName('t')[0];
-                value = inlineStrElement ? inlineStrElement.textContent : null;
-            }
-
-            if (colIndex >= 0 && colIndex < expectedColumnCount) {
-                rowData[colIndex] = value;
+            if (colIndex < 0) continue;
+            const value = cellValue(cell);
+            rowCells.set(colIndex, value);
+            if (!isEmptyValue(value) && colIndex > maxNonEmptyCol) {
+                maxNonEmptyCol = colIndex;
             }
         }
-
-        sheetData.push(rowData);
+        parsed.push({ cells: rowCells });
     }
 
+    // Row culling: keep only rows with at least one non-empty cell (leading,
+    // interleaved and trailing valueless rows alike). An entirely empty sheet
+    // yields no table at all.
+    const keptRows = parsed.filter((row) =>
+        [...row.cells.values()].some((value) => !isEmptyValue(value))
+    );
+    if (keptRows.length === 0 || maxNonEmptyCol < 0) return [];
+
+    // Column culling: keep only columns that hold at least one non-empty cell
+    // anywhere (header included). This both drops ghost columns from styled
+    // header tails / valueless gaps and defines the span by real data instead
+    // of the header row's cell count.
+    const keptCols: number[] = [];
+    for (let col = 0; col <= maxNonEmptyCol; col++) {
+        const colHasValue = keptRows.some((row) => {
+            const value = row.cells.get(col);
+            return value !== undefined && !isEmptyValue(value);
+        });
+        if (colHasValue) keptCols.push(col);
+    }
+
+    const sheetData: any[][] = [];
+    for (const row of keptRows) {
+        const rowData: any[] = [];
+        for (const col of keptCols) {
+            const value = row.cells.get(col);
+            rowData.push(value === undefined ? null : value);
+        }
+        sheetData.push(rowData);
+    }
     return sheetData;
 };
 

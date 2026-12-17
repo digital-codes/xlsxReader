@@ -21,7 +21,7 @@
     "moduleResolution": "node",             // Use Node module resolution
     "outDir": "./dist",                     // Output directory for compiled files
     "rootDir": "./src",                     // Specify the root directory of input files
-    "types": ["jest"]                       // Include Jest types for testing
+    "types": []                              // no ambient test types needed in the library build
   },
   "include": ["src/**/*.ts"],                  // Include all files in the src directory
   "exclude": ["node_modules", "dist"]       // Exclude node_modules and dist from compilation

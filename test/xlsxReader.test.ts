@@ -119,4 +119,84 @@ describe('xlsxReader', () => {
       await expect(readWorksheetByName(xls, 'Sheet Alpha')).resolves.toBeDefined();
     });
   })
+
+  describe('Empty-row and empty-column culling', () => {
+    const loadFixture = async (filename: string): Promise<ArrayBuffer> => {
+      const data = await fs.promises.readFile(path.resolve(__dirname, '../assets', filename));
+      return await new Response(data).arrayBuffer();
+    };
+
+    let xls: ArrayBuffer;
+
+    beforeAll(async () => {
+      xls = await loadFixture('empty-rows-columns.xlsx');
+    });
+
+    test('worksheet inventory of the culling fixture', async () => {
+      const names = await getWorksheetNames(xls);
+      expect(names).toEqual([
+        'TrailingRows', 'Interleaved', 'EmptyFirstRow', 'StyledHeaderTail',
+        'WideData', 'WhitespaceMix', 'AllEmpty',
+      ]);
+    });
+
+    test('trailing valueless rows are dropped', async () => {
+      const table = await readWorksheetByName(xls, 'TrailingRows');
+      expect(table).toEqual([
+        ['T H1', 'T H2', 'T H3'],
+        ['T a1', 'T b1', 'T c1'],
+      ]);
+    });
+
+    test('interleaved valueless rows are compacted, order preserved', async () => {
+      const table = await readWorksheetByName(xls, 'Interleaved');
+      expect(table).toEqual([
+        ['I H1', 'I H2'],
+        ['I a1', 'I b1'],
+        ['I a2', 'I b2'],
+      ]);
+    });
+
+    test('empty leading rows: first non-empty row becomes the header', async () => {
+      const table = await readWorksheetByName(xls, 'EmptyFirstRow');
+      expect(table).toEqual([
+        ['E H1', 'E H2'],
+        ['E a1', 'E b1'],
+      ]);
+    });
+
+    test('styled-only header cells beyond data are culled', async () => {
+      const table = await readWorksheetByName(xls, 'StyledHeaderTail');
+      expect(table).toEqual([
+        ['S H1', 'S H2'],
+        ['S a1', 'S b1'],
+        ['S a2', 'S b2'],
+      ]);
+    });
+
+    test('data wider than the header keeps its columns, header null-padded', async () => {
+      const table = await readWorksheetByName(xls, 'WideData');
+      expect(table).toEqual([
+        ['W H1', null, null],
+        ['W x', 'W y', 'W z'],
+        ['W p', 'W q', 'W r'],
+      ]);
+    });
+
+    test('whitespace-only cells count as empty; kept cells stay verbatim', async () => {
+      const table = await readWorksheetByName(xls, 'WhitespaceMix');
+      // A: text; B: whitespace-only data cell kept verbatim; C: whitespace-only
+      // header + data -> kept; D: no header cell at all -> null header; E
+      // (whitespace everywhere) is culled entirely.
+      expect(table).toEqual([
+        ['M H1', 'M H2', ' ', null],
+        ['1', '   ', '3', '9'],
+      ]);
+    });
+
+    test('entirely empty sheet returns an empty table', async () => {
+      const table = await readWorksheetByName(xls, 'AllEmpty');
+      expect(table).toEqual([]);
+    });
+  });
 })

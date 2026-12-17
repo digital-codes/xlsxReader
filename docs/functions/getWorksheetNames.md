@@ -1,4 +1,4 @@
-[**xlsxreader v0.1.0**](../README.md)
+[**xlsxreader v0.2.0**](../README.md)
 
 ***
 
@@ -6,15 +6,15 @@
 
 # Function: getWorksheetNames()
 
-> **getWorksheetNames**(`blob`): `Promise`\<`string`[]\>
+> **getWorksheetNames**(`input`): `Promise`\<`string`[]\>
 
-Defined in: [XlsxReader.ts:3](https://github.com/digital-codes/xlsxReader/blob/9897b157302ed5d353d604a2fc93badca52eab2e/src/XlsxReader.ts#L3)
+Defined in: [XlsxReader.ts:3](https://github.com/digital-codes/xlsxReader/blob/3ef367337f0506c6c9a65411f56daf1d1f9a9ac3/src/XlsxReader.ts#L3)
 
 ## Parameters
 
-### blob
+### input
 
-`Blob`
+`Blob` | `ArrayBuffer`
 
 ## Returns
 
